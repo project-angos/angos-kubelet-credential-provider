@@ -46,6 +46,14 @@ data:
       "https://github.com/project-angos/angos-kubelet-credential-provider/releases/download/${VERSION}/${asset}"
     echo "$expected  $asset" | (cd "$work" && sha256sum -c -)
 
+    # Checked before the binary lands: one the kubelet was never restarted for
+    # would read as current on every later run.
+    unit="$(chroot /host systemctl show --property=LoadState --value kubelet)"
+    if [ "$unit" != loaded ]; then
+      echo "no kubelet unit on this node: LoadState=$unit" >&2
+      exit 1
+    fi
+
     # Install beside the target and rename: a pull racing the write never sees a
     # half-written plugin.
     mkdir -p "/host${BIN_DIR}"
@@ -79,6 +87,8 @@ spec:
     spec:
       priorityClassName: system-node-critical
       automountServiceAccountToken: false
+      # systemd refuses a caller whose PID it cannot see.
+      hostPID: true
       tolerations:
         - operator: Exists
       initContainers:
